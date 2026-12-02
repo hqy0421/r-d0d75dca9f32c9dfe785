@@ -26,7 +26,7 @@ The replay modifies and closes cycles in that ledger. Use a new path for each re
 | --- | --- |
 | `GET /health` | Check service readiness. |
 | `GET /catalog` | Read the alias history and current runs. |
-| `PUT /catalog/aliases` | Publish a reader code → station mapping effective from a timestamp. Equal code and start replace that mapping. |
+| `PUT /catalog/aliases` | Publish a reader code → station mapping effective from a timestamp. Equal code, vehicle and start replace that mapping. Optional `to` bounds a temporary interval, `vehicle` restricts the mapping to one vehicle, and `priority` sets precedence between simultaneously effective mappings. |
 | `PUT /catalog/runs` | Publish or correct a run by ID. Run records carry a vehicle, route, carrier, inclusive time range and ordered unique stops. |
 | `POST /taps` | Record one raw tap. New evidence returns 201, identical replay 200, and a competing payload with the same ID 409. |
 | `GET /taps/{id}` | Read a raw tap together with current assignment or its issue. |
@@ -37,7 +37,9 @@ The replay modifies and closes cycles in that ledger. Use a new path for each re
 | `GET /cycles/{cycle}` | Retrieve the immutable closed receipt. |
 | `GET /cycles/{cycle}/reconciliation` | Compare frozen line items with cycle totals and read opening and closing balances. |
 
-Requests use JSON. `samples/month-end.json` contains the exact method, path and payload for each step. Timestamps use RFC 3339. Money uses integer cents. Resolution follows the reader alias effective at the tap instant. Run start determines the operating date, using UTC+08:00 and a 04:00 cutoff. Unknown runs and bad assignments remain visible for future correction. Run corrections replace the current published version and replay raw taps while closed receipts stay fixed.
+Requests use JSON. `samples/month-end.json` contains the exact method, path and payload for each step. Timestamps use RFC 3339. Money uses integer cents. Resolution follows the reader alias effective at the tap instant. A mapping without a `vehicle` is public; one with a vehicle is visible only to that vehicle. A mapping without `to` stays open-ended, while a set `to` bounds a construction-period temporary interval — the interval start is inclusive and the end exclusive, so once it ends the same code resolves through the public mapping again. Mappings with the same vehicle and priority keep only the most recently published entry. When the highest-priority mappings effective at the tap instant name different stations, the tap is marked `ambiguous_stop` and lists the candidate stations for review; a paid boarding in that state opens no journey and never reaches a cycle trial. Run start determines the operating date, using UTC+08:00 and a 04:00 cutoff. Unknown runs and bad assignments remain visible for future correction. Run corrections replace the current published version and replay raw taps while closed receipts stay fixed.
+
+Raw taps are never rewritten by catalog corrections. Every inspection, journey reconstruction and cycle trial re-resolves the stop from the tap's own instant, so the original card evidence stays queryable while station attribution and carrier money move with the corrected mapping; closed cycle receipts remain immutable and later cycles post the difference.
 
 A positive boarding opens a new journey. A zero-paid boarding joins the current journey within 90 minutes of its first boarding when the previous leg has ended at the same station. Alights must be later than the corresponding boarding and farther along its run. For simultaneous records, alights sort before boards, then IDs sort lexically within each kind. A missing alight gives the leg one provisional station interval of weight. Aggregated carrier weights divide the first payment, with remaining cents going to the largest fractional remainders and carrier ID breaking ties.
 

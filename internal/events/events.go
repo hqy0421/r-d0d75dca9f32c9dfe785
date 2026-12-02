@@ -30,13 +30,14 @@ type Tap struct {
 }
 
 type Assignment struct {
-	Tap        Tap    `json:"tap"`
-	Stop       string `json:"stop,omitempty"`
-	Position   int    `json:"position"`
-	ServiceDay string `json:"service_day,omitempty"`
-	Route      string `json:"route,omitempty"`
-	Carrier    string `json:"carrier,omitempty"`
-	Issue      string `json:"issue,omitempty"`
+	Tap        Tap      `json:"tap"`
+	Stop       string   `json:"stop,omitempty"`
+	Position   int      `json:"position"`
+	ServiceDay string   `json:"service_day,omitempty"`
+	Route      string   `json:"route,omitempty"`
+	Carrier    string   `json:"carrier,omitempty"`
+	Issue      string   `json:"issue,omitempty"`
+	Candidates []string `json:"candidates,omitempty"`
 }
 
 func (t Tap) Validate() error {
@@ -85,13 +86,18 @@ func Assign(c catalog.Catalog, tap Tap) Assignment {
 	case tap.At.Before(run.Start) || tap.At.After(run.End):
 		a.Issue = "outside_run"
 	default:
-		stop, ok := c.Resolve(tap.Code, tap.At)
-		if !ok {
+		resolution := c.Resolve(tap.Code, tap.Vehicle, tap.At)
+		if !resolution.OK {
 			a.Issue = "unknown_stop_code"
 			return a
 		}
-		a.Stop = stop
-		a.Position = run.Position(stop)
+		if resolution.Ambiguous {
+			a.Issue = "ambiguous_stop"
+			a.Candidates = slices.Clone(resolution.Candidates)
+			return a
+		}
+		a.Stop = resolution.Stop
+		a.Position = run.Position(resolution.Stop)
 		if a.Position == -1 {
 			a.Issue = "stop_not_on_run"
 		}
